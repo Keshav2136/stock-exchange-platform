@@ -7,6 +7,10 @@ sibling parts are `../cpp/` (C++17 matching engine) and `../python-quant/`
 (Python quant simulator); this app is self-contained and runs on its own
 with its own embedded matching engine and seeded order book.
 
+![Demo: limit order partially fills, book and portfolio update](../docs/demo.gif)
+
+![Dashboard](../docs/screenshots/dashboard.png)
+
 **This is a paper-trading simulation.** The symbols are fictional, prices are
 seeded locally, there is one shared demo account with no authentication, and
 no real securities or money are involved; optional market-data
@@ -53,6 +57,30 @@ learning project, not a trading system.
 - Order placement and cancellation are serialised inside one transaction on
   a single app instance. A multi-instance deployment would need database
   locking or a dedicated matching process.
+
+## Matching engine switch: Java (default) or C++
+
+Default `matching.engine=java`: pure Java matching, zero setup, the C++
+engine is not needed. With `matching.engine=cpp`, matching is delegated
+to the C++ engine in `../cpp/`: Java starts it as a child process
+(`ProcessBuilder`, JSON lines on stdin/stdout), replays every resting
+database order into it oldest first, sends each new order to it, and
+applies the returned fills to the existing reservations/ledger here.
+Build the engine first, then enable the switch:
+
+```bash
+cmake -S ../cpp -B ../cpp/build && cmake --build ../cpp/build
+MATCHING_ENGINE=cpp mvn spring-boot:run
+```
+
+Fail closed: if the C++ engine cannot start, times out
+(`matching.engine.timeout-ms`, default 5000) or dies, the order is
+rejected cleanly and the transaction rolls back; there is no silent
+fallback to Java matching in cpp mode, and later orders keep being
+rejected until the app restarts. The database remains the source of
+truth; restarting replays the resting book into a fresh engine. Paper
+only in both modes. See
+[../docs/architecture-note.md](../docs/architecture-note.md).
 
 ## Run it
 
@@ -110,7 +138,9 @@ The tests cover price-time priority, execution at the resting price with
 price improvement, partial fills resting in the book, cash/share reservation
 and release on cancel, market-order immediate-or-cancel behaviour,
 self-trade prevention, rejection of unbacked orders, and the web pages and
-JSON API via MockMvc.
+JSON API via MockMvc. They also cover the C++ engine client/gateway,
+fail-closed rejection when the engine binary is missing, and (when the
+C++ binary is built) an end-to-end cpp-mode match.
 
 ## Layout
 
@@ -119,7 +149,8 @@ src/main/java/com/keshav/stockexchange/
   StockExchangeApplication.java
   model/    Stock, Account, Holding, OrderEntity, Trade, Enums
   repo/     Spring Data JPA repositories (book queries encode price-time order)
-  service/  ExchangeService (matching engine + ledger), SeedData
+  service/  ExchangeService (matching + ledger), SeedData
+  engine/   CppEngineClient + EngineGateway (optional C++ matching)
   web/      WebController (Thymeleaf pages), ApiController (JSON API)
 src/main/resources/
   templates/  dashboard, trade, orderbook, orders, trades, portfolio, layout
