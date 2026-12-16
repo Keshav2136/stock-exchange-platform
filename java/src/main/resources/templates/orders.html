@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments/layout :: head('My Orders')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main>
+    <div th:replace="~{fragments/layout :: flash}"></div>
+    <h1>My Orders</h1>
+    <p class="muted" th:if="${#lists.isEmpty(orders)}">
+        No orders yet. <a th:href="@{/trade}">Place your first order</a>.
+    </p>
+    <table th:unless="${#lists.isEmpty(orders)}">
+        <thead>
+        <tr>
+            <th>#</th><th>Symbol</th><th>Side</th><th>Type</th><th>Limit price</th>
+            <th>Quantity</th><th>Filled</th><th>Remaining</th><th>Status</th>
+            <th>Placed (UTC)</th><th></th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="order : ${orders}">
+            <td th:text="${order.id}">1</td>
+            <td class="sym" th:text="${order.symbol}">ACME</td>
+            <td th:class="${order.side.name() == 'BUY' ? 'buy' : 'sell'}" th:text="${order.side}">BUY</td>
+            <td th:text="${order.type}">LIMIT</td>
+            <td th:text="${order.limitPrice != null ? #numbers.formatDecimal(order.limitPrice, 1, 'COMMA', 2, 'POINT') : 'market'}">-</td>
+            <td th:text="${order.quantity}">0</td>
+            <td th:text="${order.filledQuantity}">0</td>
+            <td th:text="${order.remainingQuantity()}">0</td>
+            <td th:text="${order.status}">OPEN</td>
+            <td th:text="${order.createdAtText}">-</td>
+            <td>
+                <form th:if="${order.status.name() == 'OPEN' or order.status.name() == 'PARTIALLY_FILLED'}"
+                      th:action="@{/orders/{id}/cancel(id=${order.id})}" method="post">
+                    <button class="cancel" type="submit">Cancel</button>
+                </form>
+            </td>
+        </tr>
+        </tbody>
+    </table>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

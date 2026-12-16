@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments/layout :: head('Order Book')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main>
+    <div th:replace="~{fragments/layout :: flash}"></div>
+    <h1>Order Book - <span th:text="${symbol}">ACME</span></h1>
+    <p class="symbol-picker">
+        <a th:each="stock : ${stocks}" th:href="@{/orderbook(symbol=${stock.symbol})}"
+           th:class="${stock.symbol == symbol ? 'active' : ''}"
+           th:text="${stock.symbol}">ACME</a>
+    </p>
+    <p class="muted">Resting limit orders aggregated by price level. Matching is
+       price-time priority: best price first, oldest order first at each price.
+       Your own resting orders appear here but never match against your new orders
+       (self-trade prevention).</p>
+    <div class="grid2">
+        <section>
+            <h2>Bids</h2>
+            <table>
+                <thead><tr><th>Price</th><th>Quantity</th><th>Orders</th><th>Cumulative qty</th></tr></thead>
+                <tbody>
+                <tr th:each="level, iter : ${book.bids}">
+                    <td class="buy" th:text="${#numbers.formatDecimal(level.price, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+                    <td th:text="${level.quantity}">0</td>
+                    <td th:text="${level.orderCount}">0</td>
+                    <td th:text="${#aggregates.sum(book.bids.![quantity].subList(0, iter.index + 1))}">0</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(book.bids)}"><td colspan="4" class="muted">No bids</td></tr>
+                </tbody>
+            </table>
+        </section>
+        <section>
+            <h2>Asks</h2>
+            <table>
+                <thead><tr><th>Price</th><th>Quantity</th><th>Orders</th><th>Cumulative qty</th></tr></thead>
+                <tbody>
+                <tr th:each="level, iter : ${book.asks}">
+                    <td class="sell" th:text="${#numbers.formatDecimal(level.price, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+                    <td th:text="${level.quantity}">0</td>
+                    <td th:text="${level.orderCount}">0</td>
+                    <td th:text="${#aggregates.sum(book.asks.![quantity].subList(0, iter.index + 1))}">0</td>
+                </tr>
+                <tr th:if="${#lists.isEmpty(book.asks)}"><td colspan="4" class="muted">No asks</td></tr>
+                </tbody>
+            </table>
+        </section>
+    </div>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments/layout :: head('Dashboard')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main>
+    <div th:replace="~{fragments/layout :: flash}"></div>
+    <h1>Market Dashboard</h1>
+
+    <div class="cards">
+        <div class="card">
+            <div class="label">Cash available</div>
+            <div class="value" th:text="${#numbers.formatDecimal(portfolio.cashAvailable, 1, 'COMMA', 2, 'POINT')}">0.00</div>
+        </div>
+        <div class="card">
+            <div class="label">Cash reserved (open buys)</div>
+            <div class="value" th:text="${#numbers.formatDecimal(portfolio.cashReserved, 1, 'COMMA', 2, 'POINT')}">0.00</div>
+        </div>
+        <div class="card">
+            <div class="label">Holdings value</div>
+            <div class="value" th:text="${#numbers.formatDecimal(portfolio.holdingsValue, 1, 'COMMA', 2, 'POINT')}">0.00</div>
+        </div>
+        <div class="card">
+            <div class="label">Total equity</div>
+            <div class="value" th:text="${#numbers.formatDecimal(portfolio.totalEquity, 1, 'COMMA', 2, 'POINT')}">0.00</div>
+        </div>
+        <div class="card">
+            <div class="label">Open orders</div>
+            <div class="value" th:text="${openOrderCount}">0</div>
+        </div>
+    </div>
+
+    <h2>Symbols</h2>
+    <table>
+        <thead>
+        <tr>
+            <th>Symbol</th><th>Company</th><th>Last price</th><th>Change vs reference</th>
+            <th>Best bid</th><th>Best ask</th><th>Spread</th><th>Volume</th><th></th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="row : ${rows}">
+            <td class="sym" th:text="${row.symbol}">ACME</td>
+            <td style="text-align:left" th:text="${row.name}">Acme</td>
+            <td th:text="${#numbers.formatDecimal(row.lastPrice, 1, 'COMMA', 2, 'POINT')}">100.00</td>
+            <td th:class="${row.changePercent.signum() > 0 ? 'up' : (row.changePercent.signum() < 0 ? 'down' : '')}"
+                th:text="${(row.changePercent.signum() > 0 ? '+' : '') + #numbers.formatDecimal(row.changePercent, 1, 'COMMA', 2, 'POINT') + '%'}">0.00%</td>
+            <td th:text="${row.bestBid != null ? #numbers.formatDecimal(row.bestBid, 1, 'COMMA', 2, 'POINT') : '-'}">-</td>
+            <td th:text="${row.bestAsk != null ? #numbers.formatDecimal(row.bestAsk, 1, 'COMMA', 2, 'POINT') : '-'}">-</td>
+            <td th:text="${row.spread != null ? #numbers.formatDecimal(row.spread, 1, 'COMMA', 2, 'POINT') : '-'}">-</td>
+            <td th:text="${row.volume}">0</td>
+            <td><a th:href="@{/trade(symbol=${row.symbol})}">Trade</a></td>
+        </tr>
+        </tbody>
+    </table>
+
+    <h2>Recent trades</h2>
+    <p class="muted" th:if="${#lists.isEmpty(recentTrades)}">No trades yet. Place an order on the Trade page.</p>
+    <table th:unless="${#lists.isEmpty(recentTrades)}">
+        <thead><tr><th>Symbol</th><th>Price</th><th>Quantity</th><th>Value</th><th>Time (UTC)</th></tr></thead>
+        <tbody>
+        <tr th:each="trade : ${recentTrades}">
+            <td class="sym" th:text="${trade.symbol}">ACME</td>
+            <td th:text="${#numbers.formatDecimal(trade.price, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+            <td th:text="${trade.quantity}">0</td>
+            <td th:text="${#numbers.formatDecimal(trade.value, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+            <td th:text="${trade.createdAtText}">-</td>
+        </tr>
+        </tbody>
+    </table>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

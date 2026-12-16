@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments/layout :: head('Trades')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main>
+    <div th:replace="~{fragments/layout :: flash}"></div>
+    <h1>Trades</h1>
+    <p class="muted" th:if="${#lists.isEmpty(trades)}">No trades yet.</p>
+    <table th:unless="${#lists.isEmpty(trades)}">
+        <thead>
+        <tr><th>#</th><th>Symbol</th><th>Price</th><th>Quantity</th><th>Value</th>
+            <th>Buy order</th><th>Sell order</th><th>Time (UTC)</th></tr>
+        </thead>
+        <tbody>
+        <tr th:each="trade : ${trades}">
+            <td th:text="${trade.id}">1</td>
+            <td class="sym" th:text="${trade.symbol}">ACME</td>
+            <td th:text="${#numbers.formatDecimal(trade.price, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+            <td th:text="${trade.quantity}">0</td>
+            <td th:text="${#numbers.formatDecimal(trade.value, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+            <td th:text="${'#' + trade.buyOrderId}">#1</td>
+            <td th:text="${'#' + trade.sellOrderId}">#2</td>
+            <td th:text="${trade.createdAtText}">-</td>
+        </tr>
+        </tbody>
+    </table>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>

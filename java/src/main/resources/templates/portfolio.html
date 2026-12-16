@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:replace="~{fragments/layout :: head('Portfolio')}"></head>
+<body>
+<header th:replace="~{fragments/layout :: header}"></header>
+<main>
+    <div th:replace="~{fragments/layout :: flash}"></div>
+    <h1>Portfolio</h1>
+
+    <div class="cards">
+        <div class="card">
+            <div class="label">Cash available</div>
+            <div class="value" th:text="${#numbers.formatDecimal(portfolio.cashAvailable, 1, 'COMMA', 2, 'POINT')}">0.00</div>
+        </div>
+        <div class="card">
+            <div class="label">Cash reserved</div>
+            <div class="value" th:text="${#numbers.formatDecimal(portfolio.cashReserved, 1, 'COMMA', 2, 'POINT')}">0.00</div>
+        </div>
+        <div class="card">
+            <div class="label">Holdings value</div>
+            <div class="value" th:text="${#numbers.formatDecimal(portfolio.holdingsValue, 1, 'COMMA', 2, 'POINT')}">0.00</div>
+        </div>
+        <div class="card">
+            <div class="label">Total equity</div>
+            <div class="value" th:text="${#numbers.formatDecimal(portfolio.totalEquity, 1, 'COMMA', 2, 'POINT')}">0.00</div>
+        </div>
+        <div class="card">
+            <div class="label">Open orders</div>
+            <div class="value" th:text="${openOrderCount}">0</div>
+        </div>
+    </div>
+
+    <h2>Holdings</h2>
+    <p class="muted" th:if="${#lists.isEmpty(portfolio.holdings)}">No holdings. Buy something on the Trade page.</p>
+    <table th:unless="${#lists.isEmpty(portfolio.holdings)}">
+        <thead>
+        <tr>
+            <th>Symbol</th><th>Available</th><th>Reserved (open sells)</th><th>Total</th>
+            <th>Avg cost</th><th>Last price</th><th>Market value</th><th>Unrealised P&amp;L</th><th></th>
+        </tr>
+        </thead>
+        <tbody>
+        <tr th:each="holding : ${portfolio.holdings}">
+            <td class="sym" th:text="${holding.symbol}">ACME</td>
+            <td th:text="${holding.quantityAvailable}">0</td>
+            <td th:text="${holding.quantityReserved}">0</td>
+            <td th:text="${holding.quantityTotal}">0</td>
+            <td th:text="${#numbers.formatDecimal(holding.averageCost, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+            <td th:text="${#numbers.formatDecimal(holding.lastPrice, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+            <td th:text="${#numbers.formatDecimal(holding.marketValue, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+            <td th:class="${holding.unrealisedPnl.signum() > 0 ? 'up' : (holding.unrealisedPnl.signum() < 0 ? 'down' : '')}"
+                th:text="${(holding.unrealisedPnl.signum() > 0 ? '+' : '') + #numbers.formatDecimal(holding.unrealisedPnl, 1, 'COMMA', 2, 'POINT')}">0.00</td>
+            <td><a th:href="@{/trade(symbol=${holding.symbol})}">Trade</a></td>
+        </tr>
+        </tbody>
+    </table>
+    <p class="muted">Starting position: 100,000.00 paper cash plus 50 ACME at an average
+       cost of 95.00. Reserved cash/shares back your open limit orders and are released
+       on fill or cancel.</p>
+</main>
+<footer th:replace="~{fragments/layout :: footer}"></footer>
+</body>
+</html>
