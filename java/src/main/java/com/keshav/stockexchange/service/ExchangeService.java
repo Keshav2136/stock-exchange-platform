@@ -1,5 +1,10 @@
 package com.keshav.stockexchange.service;
 
+import com.keshav.stockexchange.engine.CppEngineClient.Ack;
+import com.keshav.stockexchange.engine.CppEngineClient.EngineProtocolException;
+import com.keshav.stockexchange.engine.CppEngineClient.EngineUnavailableException;
+import com.keshav.stockexchange.engine.CppEngineClient.TradeLine;
+import com.keshav.stockexchange.engine.EngineGateway;
 import com.keshav.stockexchange.model.Account;
 import com.keshav.stockexchange.model.Enums.OrderStatus;
 import com.keshav.stockexchange.model.Enums.OrderType;
@@ -39,6 +44,11 @@ import java.util.Map;
  * serialised on this service instance inside one transaction, which is
  * correct for this single-instance simulation; a multi-instance
  * deployment would need database locking or a dedicated matching process.
+ *
+ * Matching normally happens here in-process. With
+ * matching.engine=cpp the matching decision is delegated to the C++
+ * engine in ../../cpp over its line protocol (see EngineGateway); the
+ * rules are the same and settlement still happens here.
  */
 @Service
 public class ExchangeService {
@@ -55,16 +65,19 @@ public class ExchangeService {
     private final HoldingRepository holdings;
     private final OrderRepository orders;
     private final TradeRepository trades;
+    private final EngineGateway engine;
     private final TransactionTemplate tx;
 
     public ExchangeService(StockRepository stocks, AccountRepository accounts,
                            HoldingRepository holdings, OrderRepository orders,
-                           TradeRepository trades, PlatformTransactionManager txManager) {
+                           TradeRepository trades, EngineGateway engine,
+                           PlatformTransactionManager txManager) {
         this.stocks = stocks;
         this.accounts = accounts;
         this.holdings = holdings;
         this.orders = orders;
         this.trades = trades;
+        this.engine = engine;
         this.tx = new TransactionTemplate(txManager);
     }
 
@@ -175,7 +188,9 @@ public class ExchangeService {
         order.markCancelled();
         accounts.save(account);
         holdings.save(holding);
-        return orders.save(order);
+        OrderEntity saved = orders.save(order);
+        engine.cancelQuietly(saved.getId());
+        return saved;
     }
 
     // ------------------------------------------------------------------
@@ -183,6 +198,95 @@ public class ExchangeService {
     // ------------------------------------------------------------------
 
     private void match(OrderEntity incoming, Stock stock, Account account, Holding holding) {
+        // The incoming order is already saved as OPEN; exclude it from the
+        // book replay so it is only submitted once, as the aggressor.
+        List<OrderEntity> restingBook = orders
+                .findByStatusInOrderByCreatedAtAscIdAsc(RESTING).stream()
+                .filter(o -> !o.getId().equals(incoming.getId()))
+                .toList();
+        if (engine.enabled()) {
+            try {
+                engine.ensureSynced(restingBook);
+            } catch (EngineUnavailableException e) {
+                // Fail closed: rejecting rolls back the reservation and
+                // the order row, so nothing is left half-placed.
+                throw new OrderRejectedException("C++ matching engine unavailable ("
+                        + e.getMessage() + "); order rejected, nothing was traded.");
+            }
+            try {
+                matchViaCppEngine(incoming, stock, account, holding);
+            } catch (EngineProtocolException | EngineUnavailableException e) {
+                throw new OrderRejectedException("C++ matching engine failed ("
+                        + e.getMessage() + "); order rejected. Restart the app "
+                        + "before placing more orders in cpp mode.");
+            }
+            return;
+        }
+        matchInProcess(incoming, stock, account, holding);
+    }
+
+    /**
+     * Delegate the matching decision to the C++ engine and settle the
+     * trades it reports. Reservations/settlement/persistence stay here.
+     */
+    private void matchViaCppEngine(OrderEntity incoming, Stock stock, Account account,
+                                   Holding holding) {
+        long quantity = incoming.remainingQuantity();
+        if (incoming.getSide() == Side.BUY && incoming.getType() == OrderType.MARKET) {
+            // The engine does not know the account balance, so cap a market
+            // buy at what the cash can actually pay for, walking the ask
+            // levels. The unfilled remainder is cancelled as usual.
+            quantity = Math.min(quantity, affordableQuantity(incoming, account));
+            if (quantity <= 0) {
+                return;
+            }
+        }
+        Ack ack = engine.submit(incoming, quantity);
+        for (TradeLine line : ack.trades()) {
+            long restingEngineId = incoming.getSide() == Side.BUY
+                    ? line.sellEngineId() : line.buyEngineId();
+            Long restingDbId = engine.dbIdForEngineId(restingEngineId);
+            if (restingDbId == null) {
+                throw new IllegalStateException(
+                        "Engine trade references unknown resting order " + restingEngineId);
+            }
+            OrderEntity resting = orders.findById(restingDbId).orElseThrow();
+            BigDecimal price = BigDecimal.valueOf(line.priceCents(), 2);
+            settle(incoming, price, line.quantity(), account, holding);
+            incoming.applyFill(line.quantity());
+            resting.applyFill(line.quantity());
+            orders.save(resting);
+            stock.setLastPrice(price);
+            stocks.save(stock);
+            Long buyId = incoming.getSide() == Side.BUY ? incoming.getId() : resting.getId();
+            Long sellId = incoming.getSide() == Side.SELL ? incoming.getId() : resting.getId();
+            trades.save(new Trade(incoming.getSymbol(), price, line.quantity(), buyId, sellId));
+        }
+    }
+
+    /** Shares a market buy can pay for at current ask levels (own asks skipped). */
+    private long affordableQuantity(OrderEntity incoming, Account account) {
+        BigDecimal cash = account.getCashAvailable();
+        long affordable = 0;
+        for (OrderEntity ask : orders
+                .findBySymbolAndSideAndStatusInOrderByLimitPriceAscCreatedAtAscIdAsc(
+                        incoming.getSymbol(), Side.SELL, RESTING)) {
+            if (DEMO_OWNER.equals(ask.getOwner())) {
+                continue;
+            }
+            long take = Math.min(ask.remainingQuantity(),
+                    cash.divide(ask.getLimitPrice(), 0, RoundingMode.FLOOR).longValue());
+            affordable += take;
+            cash = cash.subtract(ask.getLimitPrice().multiply(BigDecimal.valueOf(take)));
+            if (take < ask.remainingQuantity()) {
+                break;
+            }
+        }
+        return affordable;
+    }
+
+    private void matchInProcess(OrderEntity incoming, Stock stock, Account account,
+                                Holding holding) {
         while (incoming.remainingQuantity() > 0) {
             List<OrderEntity> book = incoming.getSide() == Side.BUY
                     ? orders.findBySymbolAndSideAndStatusInOrderByLimitPriceAscCreatedAtAscIdAsc(
