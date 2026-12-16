@@ -48,12 +48,20 @@ SubmitResult MatchingEngine::submit(Order order) {
     Book& book = books_[order.symbol];
 
     auto match_against = [&](auto& opposite) {
-        while (order.quantity > 0 && !opposite.empty()) {
-            auto level_it = opposite.begin();  // best price first (map ordering)
+        // Best price first (map ordering); within a level, earliest arrival
+        // first (FIFO). Own resting orders are skipped (self-trade
+        // prevention), so scan levels in price order for the first
+        // eligible counterparty.
+        for (auto level_it = opposite.begin();
+             level_it != opposite.end() && order.quantity > 0; ++level_it) {
             if (!crosses(order, level_it->first)) break;
             auto& queue = level_it->second;
-            while (order.quantity > 0 && !queue.empty()) {
-                Order& resting = queue.front();  // earliest arrival first (FIFO)
+            for (auto qit = queue.begin(); qit != queue.end() && order.quantity > 0;) {
+                Order& resting = *qit;
+                if (!order.owner.empty() && resting.owner == order.owner) {
+                    ++qit;
+                    continue;
+                }
                 const std::int64_t qty = std::min(order.quantity, resting.quantity);
                 Trade trade;
                 trade.buy_order_id = order.side == Side::Buy ? order.id : resting.id;
@@ -66,9 +74,13 @@ SubmitResult MatchingEngine::submit(Order order) {
                 result.trades.push_back(trade);
                 order.quantity -= qty;
                 resting.quantity -= qty;
-                if (resting.quantity == 0) queue.pop_front();
+                if (resting.quantity == 0) qit = queue.erase(qit);
+                else ++qit;
             }
-            if (queue.empty()) opposite.erase(level_it);
+        }
+        for (auto it = opposite.begin(); it != opposite.end();) {
+            if (it->second.empty()) it = opposite.erase(it);
+            else ++it;
         }
     };
 

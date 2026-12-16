@@ -1,4 +1,5 @@
 #include "matching_engine.hpp"
+#include "protocol.hpp"
 
 #include <cctype>
 #include <cmath>
@@ -153,12 +154,27 @@ int run_cli() {
 
 }  // namespace
 
+// JSON-lines protocol on stdin/stdout (see protocol.hpp).
+// No prompts or banners: stdout carries protocol replies only.
+int run_serve() {
+    MatchingEngine engine;
+    std::string line;
+    while (std::getline(std::cin, line)) {
+        if (line.empty()) continue;
+        std::cout << handle_protocol_line(engine, line) << '\n' << std::flush;
+        if (line.find("\"quit\"") != std::string::npos) break;
+    }
+    return 0;
+}
+
 int main(int argc, char** argv) {
     if (argc > 1 && std::string(argv[1]) == "--cli") return run_cli();
+    if (argc > 1 && std::string(argv[1]) == "--serve") return run_serve();
     if (argc > 1 && (std::string(argv[1]) == "--help" || std::string(argv[1]) == "-h")) {
-        std::cout << "Usage: stock_exchange [--cli]\n"
+        std::cout << "Usage: stock_exchange [--cli|--serve]\n"
                      "  (no args)  run the scripted demo\n"
-                     "  --cli      interactive command line\n";
+                     "  --cli      interactive command line\n"
+                     "  --serve    JSON-lines protocol on stdin/stdout for other processes\n";
         return 0;
     }
     return run_demo();
