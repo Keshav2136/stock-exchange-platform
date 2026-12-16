@@ -164,6 +164,23 @@ int main() {
               "market with no liquidity");
     }
 
+    // 12. Self-trade prevention: same owner is skipped, others still trade.
+    {
+        MatchingEngine e;
+        Order own_ask = limit("ACME", Side::Sell, 10000, 10);
+        own_ask.owner = "demo";
+        e.submit(own_ask);
+        Order mm_ask = limit("ACME", Side::Sell, 10100, 10);
+        mm_ask.owner = "market-maker";
+        e.submit(mm_ask);
+        Order buy = market("ACME", Side::Buy, 15);
+        buy.owner = "demo";
+        auto r = e.submit(buy);
+        check(r.trades.size() == 1 && r.trades[0].price_cents == 10100,
+              "own ask skipped, next level trades");
+        check(e.best_ask("ACME") == 10000, "own ask still resting");
+    }
+
     std::cout << (failures == 0 ? "ALL TESTS PASSED" : "TESTS FAILED") << ": "
               << (checks - failures) << '/' << checks << " checks passed\n";
     return failures == 0 ? 0 : 1;
