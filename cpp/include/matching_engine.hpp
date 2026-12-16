@@ -21,6 +21,7 @@ struct Order {
     std::int64_t price_cents = 0;  // ignored for market orders; integer cents avoids float drift
     std::int64_t quantity = 0;     // remaining quantity while resting
     std::uint64_t sequence = 0;    // arrival order, assigned by the engine (time priority)
+    std::string owner;             // optional; same-owner resting orders are skipped (self-trade prevention)
 };
 
 struct Trade {
@@ -56,6 +57,7 @@ struct SubmitResult {
 //  - Limit orders rest if not fully filled; market orders never rest
 //    (any unfilled remainder is cancelled).
 //  - Partial fills are supported on both sides.
+//  - Self-trade prevention: a non-empty owner never matches its own resting orders.
 class MatchingEngine {
 public:
     SubmitResult submit(Order order);
