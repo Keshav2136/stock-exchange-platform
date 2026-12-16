@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head th:fragment="head(title)">
+    <meta charset="UTF-8"/>
+    <meta name="viewport" content="width=device-width, initial-scale=1"/>
+    <title th:text="${title} + ' - Stock Exchange Simulator'">Stock Exchange Simulator</title>
+    <link rel="stylesheet" th:href="@{/css/app.css}"/>
+</head>
+<body>
+<header th:fragment="header">
+    <div class="brand">
+        <a th:href="@{/}">Stock Exchange Simulator</a>
+        <span class="badge">paper trading - no real money, no real securities</span>
+    </div>
+    <nav>
+        <a th:href="@{/}">Dashboard</a>
+        <a th:href="@{/trade}">Trade</a>
+        <a th:href="@{/orderbook}">Order Book</a>
+        <a th:href="@{/orders}">My Orders</a>
+        <a th:href="@{/trades}">Trades</a>
+        <a th:href="@{/portfolio}">Portfolio</a>
+    </nav>
+</header>
+<div th:fragment="flash">
+    <p class="flash ok" th:if="${message}" th:text="${message}"></p>
+    <p class="flash err" th:if="${error}" th:text="${error}"></p>
+</div>
+<footer th:fragment="footer">
+    <p>Simulation only: fictional symbols, a seeded market-maker book, one shared demo
+       account, no authentication. Prices move only when orders match.</p>
+</footer>
+</body>
+</html>
