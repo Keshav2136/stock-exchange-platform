@@ -21,4 +21,7 @@ public interface OrderRepository extends JpaRepository<OrderEntity, Long> {
             String symbol, Side side, Collection<OrderStatus> statuses);
 
     long countByOwnerAndStatusIn(String owner, Collection<OrderStatus> statuses);
+
+    /** Every resting order, oldest first (engine book replay order). */
+    List<OrderEntity> findByStatusInOrderByCreatedAtAscIdAsc(Collection<OrderStatus> statuses);
 }
