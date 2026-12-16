@@ -8,6 +8,40 @@ real trades or touches real money.
 - `java/` Spring Boot full-stack web app: dashboard, order form, order book, trades, portfolio, JPA/H2, JSON API.
 - `python-quant/` Python quant simulator: price simulation, strategies, backtesting, risk metrics, plus market-data adapters.
 
+![Demo: limit order partially fills, book and portfolio update](docs/demo.gif)
+
+*Demo (paper data, rendered from a real run): BUY 150 ACME @ 100.50 fills
+100 against the best ask, the remaining 50 rests in the book, and the
+portfolio updates. The matching decision in that run came from the C++
+engine (`matching.engine=cpp`, below).*
+
+![Java web app dashboard](docs/screenshots/dashboard.png)
+
+## Matching engine: Java by default, C++ opt-in
+
+Default is pure Java, zero setup: `matching.engine=java` and the Spring
+Boot app matches orders itself. To delegate matching to the C++ engine
+instead, build it and flip one switch:
+
+```bash
+cmake -S cpp -B cpp/build && cmake --build cpp/build
+cd java
+MATCHING_ENGINE=cpp mvn spring-boot:run
+```
+
+In cpp mode Java spawns the C++ binary (`--serve`, JSON lines on
+stdin/stdout), replays the resting book into it, sends each new order to
+it, and applies the returned fills to the existing cash/share ledger.
+Fail closed: if the engine cannot start or times out, orders are
+rejected cleanly rather than silently matched in Java. Paper only
+either way. Details in [java/README.md](java/README.md).
+
+## Design notes
+
+- [Architecture note](docs/architecture-note.md): why three languages,
+  the matching rules, why the C++ engine is config-gated, limitations
+  and next improvements.
+
 ## Market data (NSE/BSE)
 
 Optional reference prices for Indian stocks, display/backtest input only:
